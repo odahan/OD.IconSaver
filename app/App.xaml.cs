@@ -5,12 +5,16 @@ namespace IconSaver;
 
 public partial class App : Application
 {
+    internal const string DisplayName = "Icon Saver";
+
+    /// <summary>Gets the application version shown in the interface.</summary>
+    internal static string? DisplayVersion { get; } = typeof(App).Assembly.GetName().Version?.ToString(3);
+
     private readonly DesktopIcons desktop = new();
 
-    protected override void OnStartup(StartupEventArgs e)
+    /// <summary>Starts the regular window or the screenshot session.</summary>
+    internal void StartNormal(object sender, StartupEventArgs e)
     {
-        base.OnStartup(e);
-
         string? screenshotPath = null;
         string[] args = e.Args;
         if (args.Length != 0)

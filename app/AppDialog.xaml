@@ -2,13 +2,27 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Width="440" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        Icon="IconSaver.ico" Width="440" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner" Background="{StaticResource WindowBrush}"
         Foreground="{StaticResource TextBrush}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
     <WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="42" ResizeBorderThickness="0" GlassFrameThickness="0" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
     <Window.Resources>
+        <DataTemplate x:Key="UpdateMessageContent">
+            <ScrollViewer MaxHeight="244" VerticalScrollBarVisibility="Auto">
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+            </ScrollViewer>
+        </DataTemplate>
+        <DataTemplate x:Key="UpdateProgressContent">
+            <StackPanel>
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                <ProgressBar Height="8" Margin="0,14,0,0" Minimum="0" Maximum="100"
+                             Value="{Binding Percentage, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}"
+                             AutomationProperties.Name="Update progress" Foreground="{StaticResource AccentBrush}"
+                             Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" />
+            </StackPanel>
+        </DataTemplate>
         <DataTemplate x:Key="DescriptionContent">
             <StackPanel>
                 <Label Content="_Description (optional, up to 80 characters)" Padding="0"

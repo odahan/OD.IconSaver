@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     {
         this.screenshotPath = screenshotPath;
         InitializeComponent();
+        Title = App.DisplayVersion is { } version ? $"{App.DisplayName} {version}" : App.DisplayName;
         var viewModel = new MainViewModel(store, desktop, () => AppDialog.RequestDescription(this),
             layout => AppDialog.ConfirmDeletion(this, layout), matches => AppDialog.ConfirmLegacyMatches(this, matches),
             useBackup => AppDialog.ConfirmRecovery(this, useBackup), notice => AppDialog.ShowScreenRestoreNotice(this, notice));
@@ -39,7 +40,11 @@ public partial class MainWindow : Window
         await ((MainViewModel)DataContext).LoadAsync();
     }
 
-    private void ShowAbout(object sender, RoutedEventArgs e) => AppDialog.ShowAbout(this);
+    private async void ShowAbout(object sender, RoutedEventArgs e)
+    {
+        if (AppDialog.ShowAbout(this))
+            await AppUpdate.CheckAsync(this, () => !((MainViewModel)DataContext).IsBusy);
+    }
 
     protected override void OnSourceInitialized(EventArgs e)
     {

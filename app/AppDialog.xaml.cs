@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace IconSaver;
 
@@ -10,11 +11,19 @@ public partial class AppDialog : Window
     private const string DonationUrl = "https://buymeacoffee.com/knhsynths";
     private bool exactMatchesOnly;
 
-    private AppDialog(Window owner, string title, string template)
+    private AppDialog(Window? owner, string title, string template)
     {
         InitializeComponent();
-        Owner = owner;
-        Icon = owner.Icon;
+        if (owner is null)
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            ShowInTaskbar = true;
+        }
+        else
+        {
+            Owner = owner;
+            Icon = owner.Icon;
+        }
         Title = title;
         DialogContent.ContentTemplate = (DataTemplate)FindResource(template);
     }
@@ -79,16 +88,84 @@ public partial class AppDialog : Window
         return dialog.ShowDialog() == true;
     }
 
-    /// <summary>Shows the installed app version and its donation link.</summary>
-    internal static void ShowAbout(Window owner)
+    /// <summary>Shows app information and returns whether the user requested an update check.</summary>
+    internal static bool ShowAbout(Window owner)
     {
-        string? version = typeof(AppDialog).Assembly.GetName().Version?.ToString(3);
-        var dialog = new AppDialog(owner, $"About {owner.Title}", "AboutContent");
-        dialog.DialogContent.Content = new AboutDetails(owner.Title, owner.Icon, version);
+        var dialog = new AppDialog(owner, $"About {App.DisplayName}", "AboutContent");
+        dialog.DialogContent.Content = new AboutDetails(App.DisplayName, owner.Icon, App.DisplayVersion);
+        dialog.AcceptButton.Content = "Check for _updates";
+        dialog.CancelButton.Content = "_Close";
+        dialog.FocusCancel();
+        return dialog.ShowDialog() == true;
+    }
+
+    /// <summary>Shows an update result using the application theme, including in auxiliary mode.</summary>
+    internal static void ShowUpdateMessage(Window? owner, string title, string message)
+    {
+        var dialog = new AppDialog(owner, title, "UpdateMessageContent");
+        dialog.DialogContent.Content = message;
         dialog.AcceptButton.Visibility = Visibility.Collapsed;
         dialog.CancelButton.Content = "_Close";
         dialog.FocusCancel();
         dialog.ShowDialog();
+    }
+
+    /// <summary>Asks for permission to download the new version and restart Icon Saver.</summary>
+    internal static bool ConfirmUpdate(Window owner, string version)
+    {
+        var dialog = new AppDialog(owner, "Update available", "UpdateMessageContent");
+        dialog.DialogContent.Content = $"Icon Saver {version} is available. If you update, Icon Saver will close and restart once the download is ready.";
+        dialog.AcceptButton.Content = "_Update";
+        dialog.CancelButton.Content = "_Later";
+        dialog.FocusCancel();
+        return dialog.ShowDialog() == true;
+    }
+
+    /// <summary>Displays progress and keeps the owner disabled until the operation completes or cancels.</summary>
+    internal static async Task<T> RunUpdateOperationAsync<T>(Window owner, string title, string message,
+        long? totalBytes, Func<CancellationToken, IProgress<long>, Task<T>> operation)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var details = new UpdateProgress(message, totalBytes);
+        var dialog = new AppDialog(owner, title, "UpdateProgressContent");
+        dialog.DialogContent.Content = details;
+        dialog.AcceptButton.Visibility = Visibility.Collapsed;
+        dialog.FocusCancel();
+
+        bool completed = false;
+        dialog.Closing += (_, e) =>
+        {
+            if (completed)
+                return;
+
+            e.Cancel = true;
+            if (cancellation.IsCancellationRequested)
+                return;
+
+            dialog.CancelButton.IsEnabled = false;
+            details.Message = "Canceling…";
+            cancellation.Cancel();
+        };
+
+        Task<T>? pending = null;
+        async Task<T> StartAsync() => await operation(cancellation.Token, new Progress<long>(received =>
+        {
+            if (!cancellation.IsCancellationRequested)
+                details.Report(received);
+        }));
+
+        dialog.ContentRendered += async (_, _) =>
+        {
+            if (pending is not null)
+                return;
+
+            pending = StartAsync();
+            await Task.WhenAny(pending);
+            completed = true;
+            dialog.Close();
+        };
+        dialog.ShowDialog();
+        return await pending!;
     }
 
     private void FocusDescription(object sender, RoutedEventArgs e) => ((UIElement)sender).Focus();
@@ -130,4 +207,43 @@ public partial class AppDialog : Window
     private sealed record AboutDetails(string Name, ImageSource Icon, string? Version);
 
     private sealed record RecoveryDetails(string Message);
+
+    private sealed class UpdateProgress(string message, long? totalBytes) : ObservableObject
+    {
+        private string currentMessage = message;
+        private double percentage;
+        private bool isIndeterminate = totalBytes is null or <= 0;
+
+        public string Message
+        {
+            get => currentMessage;
+            set => SetProperty(ref currentMessage, value);
+        }
+
+        public double Percentage
+        {
+            get => percentage;
+            private set => SetProperty(ref percentage, value);
+        }
+
+        public bool IsIndeterminate
+        {
+            get => isIndeterminate;
+            private set => SetProperty(ref isIndeterminate, value);
+        }
+
+        /// <summary>Reports downloaded bytes and switches to indeterminate progress during verification.</summary>
+        internal void Report(long received)
+        {
+            if (totalBytes is not > 0)
+                return;
+
+            Percentage = Math.Clamp(100d * received / totalBytes.Value, 0, 100);
+            if (Percentage >= 100)
+            {
+                Message = "Verifying the update…";
+                IsIndeterminate = true;
+            }
+        }
+    }
 }
